@@ -1,0 +1,65 @@
+{
+  "name": "Automated BIM Model Audit & Notification Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bim-audit",
+        "options": {}
+      },
+      "id": "webhook-bim",
+      "name": "BIM Push Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json.body || $input.first().json;\nconst issues = [];\n\nif (!data.boltCount || data.boltCount <= 0) {\n  issues.push(`CRITICAL: Structural member ${data.memberId} has 0 bolts assigned.`);\n}\nif (!data.boltDiameterMm || data.boltDiameterMm < 12) {\n  issues.push(`WARNING: Bolt diameter (${data.boltDiameterMm}mm) on ${data.memberId} is below minimum 12mm standard.`);\n}\n\nreturn [{\n  json: {\n    ...data,\n    hasIssues: issues.length > 0,\n    issueList: issues.length > 0 ? issues.join('\\n') : 'All structural checks passed.',\n    auditReport: `BIM Audit Summary [${data.project}]\\nBuilder: ${data.user}\\nMember: ${data.memberId}\\nStatus: ${issues.length > 0 ? 'ACTION REQUIRED' : 'PASSED'}\\nDetails:\\n${issues.length > 0 ? issues.join('\\n') : 'No anomalies detected.'}`\n  }\n}];"
+      },
+      "id": "validate-bim",
+      "name": "Structural Rule Validator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.hasIssues }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-issues",
+      "name": "Anomalies Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Replace this node with an AI Agent / OpenAI / Gemini node + Gmail/Slack/Jira node\nconst item = $input.first().json;\nreturn [{\n  json: {\n    notificationSent: true,\n    recipient: \"structural-lead@example.com\",\n    subject: `[BIM Audit Alert] Issue in ${item.project} (${item.memberId})`,\n    body: item.auditReport\n  }\n}];"
+      },
+      "id": "alert-handler",
+      "name": "Format AI Audit & Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 220]
+    }
+  ],
+  "connections": {
+    "BIM Push Webhook": {
+      "main": [[{ "node": "Structural Rule Validator", "type": "main", "index": 0 }]]
+    },
+    "Structural Rule Validator": {
+      "main": [[{ "node": "Anomalies Found?", "type": "main", "index": 0 }]]
+    },
+    "Anomalies Found?": {
+      "main": [[{ "node": "Format AI Audit & Alert", "type": "main", "index": 0 }]]
+    }
+  }
+}
